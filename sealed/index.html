@@ -1,0 +1,815 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Sealed — Precog Session Log</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Sealed">
+<meta name="application-name" content="Sealed">
+<meta name="theme-color" content="#1B1B1E">
+<meta name="format-detection" content="telephone=no">
+<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' fill='%231B1B1E'/%3E%3Ccircle cx='90' cy='90' r='46' fill='none' stroke='%23C97A3D' stroke-width='7'/%3E%3Cpath d='M56 112 Q90 46 124 112' fill='none' stroke='%23ECE6D6' stroke-width='7' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#1B1B1E;
+    --ink-2:#242428;
+    --paper:#ECE6D6;
+    --amber:#C97A3D;
+    --slate:#5B6B74;
+    --muted:#8C8577;
+    --hairline:#38373A;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{
+    margin:0; padding:0; height:100%; background:var(--ink); color:var(--paper);
+    font-family:'Source Serif 4', Georgia, serif;
+    overscroll-behavior:none;
+  }
+  body{
+    display:flex; flex-direction:column;
+    height:100dvh;
+    padding-top:env(safe-area-inset-top);
+    padding-bottom:env(safe-area-inset-bottom);
+  }
+  .mono{ font-family:'IBM Plex Mono', ui-monospace, monospace; }
+
+  nav{ display:flex; border-bottom:1px solid var(--hairline); flex-shrink:0; }
+  nav button{
+    flex:1; background:none; border:none; color:var(--muted);
+    font-family:'IBM Plex Mono', monospace; font-size:12px; letter-spacing:0.08em;
+    text-transform:uppercase; padding:14px 4px 12px; cursor:pointer;
+    border-bottom:2px solid transparent;
+  }
+  nav button.active{ color:var(--paper); border-bottom-color:var(--amber); }
+
+  main{ flex:1; min-height:0; display:flex; flex-direction:column; position:relative; }
+  .view{ flex:1; min-height:0; display:none; flex-direction:column; }
+  .view.active{ display:flex; }
+
+  .eyebrow{
+    font-family:'IBM Plex Mono', monospace; font-size:11px; letter-spacing:0.14em;
+    text-transform:uppercase; color:var(--muted); padding:10px 16px 0;
+    display:flex; justify-content:space-between; align-items:center;
+  }
+  .storage-badge{ color:var(--slate); }
+  .storage-badge.warn{ color:#B0503F; }
+
+  .canvas-wrap{
+    flex:1; margin:10px 16px; border-radius:2px; overflow:hidden; position:relative;
+    background:var(--paper);
+    box-shadow: 0 0 0 1px rgba(0,0,0,0.4);
+  }
+  canvas{ display:block; width:100%; height:100%; touch-action:none; }
+  .canvas-hint{
+    position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);
+    color:#2B2620; opacity:0.28; font-family:'IBM Plex Mono',monospace; font-size:12px;
+    letter-spacing:0.1em; text-transform:uppercase; pointer-events:none; text-align:center;
+  }
+  .gate{
+    position:absolute; inset:0; z-index:40; background:var(--ink);
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    gap:26px; padding:34px 30px; text-align:center;
+    opacity:1; transition:opacity .35s ease;
+  }
+  .gate.hidden{ opacity:0; pointer-events:none; }
+  .gate-heart{
+    background:none; border:none; padding:0; cursor:pointer; line-height:0;
+    -webkit-tap-highlight-color:transparent;
+    animation:heartbeat 2.6s ease-in-out infinite;
+  }
+  .gate-heart svg{ width:88px; height:88px; display:block; }
+  .gate-heart path{
+    fill:none; stroke:var(--amber); stroke-width:5.5;
+    stroke-linecap:round; stroke-linejoin:round;
+    transition:fill .3s ease;
+  }
+  .gate-heart:active path{ fill:var(--amber); }
+  @keyframes heartbeat{
+    0%,100%{ transform:scale(1); }
+    12%{ transform:scale(1.09); }
+    24%{ transform:scale(1); }
+    36%{ transform:scale(1.05); }
+    48%{ transform:scale(1); }
+  }
+  .gate-text{
+    font-family:'Source Serif 4', Georgia, serif; font-size:17px; line-height:1.55;
+    color:var(--paper); max-width:23em; font-style:italic;
+  }
+  .gate-hint{
+    font-family:'IBM Plex Mono', monospace; font-size:10px; letter-spacing:0.16em;
+    text-transform:uppercase; color:var(--muted);
+  }
+  @media (prefers-reduced-motion: reduce){
+    .gate-heart{ animation:none; }
+  }
+
+  .controls{ padding:0 16px 14px; flex-shrink:0; }
+  .impression-row{ display:flex; align-items:center; gap:8px; margin-bottom:10px; }
+  .impression-row input{
+    flex:1; background:var(--ink-2); border:1px solid var(--hairline); color:var(--paper);
+    font-family:'Source Serif 4', Georgia, serif; font-size:16px; padding:11px 12px;
+    border-radius:2px;
+  }
+  .impression-row input::placeholder{ color:var(--muted); font-style:italic; }
+  .verdict-row{ display:flex; gap:8px; margin-bottom:10px; }
+  .verdict-row button{
+    flex:1; background:none; border:1px solid var(--hairline); color:var(--muted);
+    font-family:'IBM Plex Mono', monospace; font-size:12px; letter-spacing:0.1em;
+    text-transform:uppercase; padding:11px 4px; border-radius:3px; cursor:pointer;
+    transition:background .12s, color .12s, border-color .12s;
+  }
+  .verdict-row button.selected{
+    background:var(--amber); border-color:var(--amber); color:var(--ink); font-weight:600;
+  }
+  .verdict-tag{
+    display:inline-block; font-family:'IBM Plex Mono', monospace; font-size:11px;
+    letter-spacing:.1em; text-transform:uppercase; padding:3px 9px; border-radius:3px;
+    background:var(--amber); color:var(--ink); font-weight:600;
+  }
+  .verdict-tag.null{ background:var(--slate); color:var(--paper); }
+  .btn-row{ display:flex; gap:8px; }
+  button.tool{
+    background:var(--ink-2); color:var(--muted); border:1px solid var(--hairline);
+    font-family:'IBM Plex Mono',monospace; font-size:12px; text-transform:uppercase;
+    letter-spacing:0.06em; padding:12px 14px; border-radius:2px; flex:0 0 auto; cursor:pointer;
+  }
+  button.primary{
+    flex:1; background:var(--amber); color:#1B1B1E; border:none; font-weight:600;
+    font-family:'IBM Plex Mono',monospace; font-size:13px; text-transform:uppercase;
+    letter-spacing:0.06em; padding:12px 14px; border-radius:2px; cursor:pointer;
+  }
+  button.primary:active{ filter:brightness(0.92); }
+  button:disabled{ opacity:0.4; }
+
+  .stub{
+    position:relative; border-radius:3px; padding:14px 16px 14px 40px;
+    background:var(--ink-2); border:1px solid var(--hairline);
+    display:flex; align-items:center; justify-content:space-between; gap:10px;
+  }
+  .stub::before{
+    content:''; position:absolute; left:16px; top:50%; transform:translateY(-50%);
+    width:9px; height:9px; border-radius:50%; background:var(--ink);
+    box-shadow: inset 0 0 0 1px var(--hairline);
+  }
+  .stub.sealed{ border-color:var(--slate); }
+  .stub.sealed .stub-tag{ color:var(--slate); }
+  .stub.drawn{ border-color:var(--amber); }
+  .stub.drawn .stub-tag{ color:var(--amber); }
+  .stub-tag{ font-family:'IBM Plex Mono',monospace; font-size:15px; letter-spacing:0.12em; font-weight:600; }
+  .stub-meta{ font-family:'IBM Plex Mono',monospace; font-size:10px; color:var(--muted); text-transform:uppercase; letter-spacing:0.08em; }
+
+  .overlay{
+    position:absolute; inset:0; background:rgba(27,27,30,0.96);
+    display:flex; align-items:center; justify-content:center; flex-direction:column;
+    gap:16px; padding:24px; z-index:20; opacity:0; pointer-events:none; transition:opacity 0.45s ease;
+  }
+  .overlay.show{ opacity:1; pointer-events:auto; }
+  .overlay-tag{ font-family:'IBM Plex Mono',monospace; font-size:40px; letter-spacing:0.15em; font-weight:600; }
+  .overlay-label{ font-family:'IBM Plex Mono',monospace; font-size:11px; letter-spacing:0.16em; text-transform:uppercase; color:var(--muted); text-align:center; line-height:1.6; }
+
+  .draw-view{ align-items:center; justify-content:flex-start; padding:24px; gap:22px; text-align:center; overflow-y:auto; }
+  .hat-count{ font-family:'IBM Plex Mono',monospace; font-size:13px; color:var(--muted); margin-top:8px; }
+  .hat-count b{ color:var(--paper); }
+  .draw-btn{
+    background:var(--amber); color:#1B1B1E; border:none; border-radius:50%;
+    width:150px; height:150px; font-family:'IBM Plex Mono',monospace; font-size:13px;
+    text-transform:uppercase; letter-spacing:0.08em; font-weight:600; cursor:pointer; flex-shrink:0;
+  }
+  .draw-btn:disabled{ background:var(--hairline); color:var(--muted); }
+  .draw-result{ width:100%; max-width:420px; display:flex; flex-direction:column; gap:12px; }
+  .draw-result .stub-sketch{ width:100%; border-radius:3px; box-shadow:0 0 0 1px var(--hairline); }
+  .draw-result textarea{
+    width:100%; min-height:70px; background:var(--ink-2); border:1px solid var(--hairline);
+    color:var(--paper); font-family:'Source Serif 4', Georgia, serif; font-size:15px;
+    padding:10px 12px; border-radius:2px; resize:vertical;
+  }
+  .draw-result textarea::placeholder{ color:var(--muted); font-style:italic; }
+
+  .archive-header{
+    padding:14px 16px 8px; font-family:'IBM Plex Mono',monospace; font-size:11px;
+    color:var(--muted); text-transform:uppercase; letter-spacing:0.1em; flex-shrink:0;
+    display:flex; justify-content:space-between; align-items:center; gap:8px;
+  }
+  .archive-header button{ padding:8px 10px; font-size:10px; }
+  .archive-list{ flex:1; overflow-y:auto; padding:0 16px 16px; display:flex; flex-direction:column; gap:8px; }
+  .archive-empty{ margin:auto; color:var(--muted); font-size:14px; text-align:center; padding:0 30px; font-style:italic; }
+  .expand-panel{ margin-top:6px; padding:12px; background:var(--ink); border:1px solid var(--hairline); border-radius:3px; display:none; flex-direction:column; gap:10px; }
+  .expand-panel.open{ display:flex; }
+  .expand-panel img{ width:100%; border-radius:2px; }
+  .expand-row{ display:flex; gap:8px; }
+  .expand-row button{ flex:1; }
+  .archive-item{ display:flex; flex-direction:column; }
+
+  .toast{
+    position:fixed; bottom:calc(20px + env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%);
+    background:var(--ink-2); border:1px solid var(--hairline); color:var(--paper);
+    font-family:'IBM Plex Mono',monospace; font-size:12px; padding:10px 16px; border-radius:3px;
+    opacity:0; pointer-events:none; transition:opacity .2s; z-index:50; max-width:88vw; text-align:center;
+  }
+  .toast.show{ opacity:1; }
+  .toast.err{ border-color:#B0503F; color:#E0A199; }
+
+  ::-webkit-scrollbar{ width:0; height:0; }
+</style>
+</head>
+<body>
+
+<nav>
+  <button class="tab active" data-view="new">New</button>
+  <button class="tab" data-view="draw">Draw</button>
+  <button class="tab" data-view="archive">Archive</button>
+</nav>
+
+<main>
+
+  <!-- NEW SESSION VIEW -->
+  <section class="view active" id="view-new">
+    <div class="eyebrow">
+      <span>Precog session · v7.3</span>
+      <span class="storage-badge mono" id="storageBadge"></span>
+    </div>
+    <div class="canvas-wrap">
+      <canvas id="sketch"></canvas>
+      <div class="canvas-hint" id="canvasHint">Ideogram</div>
+    </div>
+    <div class="controls">
+      <div class="verdict-row" id="verdictRow">
+        <button type="button" data-verdict="yes">Yes</button>
+        <button type="button" data-verdict="no">No</button>
+        <button type="button" data-verdict="null">Null</button>
+      </div>
+      <div class="impression-row">
+        <input type="text" id="impressionInput" placeholder="general impression (a few words)">
+      </div>
+      <div class="btn-row">
+        <button class="tool" id="undoBtn">Undo</button>
+        <button class="tool" id="clearBtn">Clear</button>
+        <button class="primary" id="saveBtn">Save &amp; seal</button>
+      </div>
+    </div>
+    <div class="gate" id="gate">
+      <button type="button" class="gate-heart" id="gateHeart" aria-label="Begin session">
+        <svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+          <path d="M50 84 C50 84 14 62 14 38 C14 25 24 16 35 16 C43 16 48 21 50 25 C52 21 57 16 65 16 C76 16 86 25 86 38 C86 62 50 84 50 84 Z"/>
+        </svg>
+      </button>
+      <div class="gate-text">I send unconditional love to myself, my team, and the target and all its affiliations</div>
+      <div class="gate-hint">Touch the heart to begin</div>
+    </div>
+
+    <div class="overlay" id="sealOverlay">
+      <div class="overlay-label">Sealed</div>
+      <div class="overlay-tag mono" id="sealedTag">--------</div>
+      <div class="overlay-label" id="sealedCount"></div>
+    </div>
+  </section>
+
+  <!-- DRAW VIEW -->
+  <section class="view draw-view" id="view-draw">
+    <div class="hat-count" id="hatCount">Loading…</div>
+    <button class="draw-btn" id="drawBtn">Draw a tag</button>
+    <div class="draw-result" id="drawResult" style="display:none;"></div>
+  </section>
+
+  <!-- ARCHIVE VIEW -->
+  <section class="view" id="view-archive">
+    <div class="archive-header">
+      <span id="archiveHeader">Archive</span>
+      <span style="display:flex; gap:6px;">
+        <button class="tool" id="importBtn">Import</button>
+        <button class="tool" id="exportBtn">Export</button>
+      </span>
+    </div>
+    <input type="file" id="importFile" accept=".json,application/json" style="display:none;">
+    <div class="archive-list" id="archiveList"></div>
+  </section>
+
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+
+  // ================= storage layer =================
+  // Single key holds everything. One write per action.
+  // Falls back to in-memory if artifact storage is unavailable,
+  // with a visible badge so you know whether data will persist.
+
+  const DATA_KEY = 'rv-data-v2';
+  let DB = { sessions: [] };   // each: {tag, sketch, impression, createdAt, drawn, drawnAt, notes}
+  let persistent = false;
+  let backend = 'memory';      // 'artifact' | 'local' | 'memory'
+
+  function localAvailable(){
+    try{
+      const t = '__rv_probe__';
+      window.localStorage.setItem(t,'1');
+      window.localStorage.removeItem(t);
+      return true;
+    }catch(e){ return false; }
+  }
+
+  const badge = document.getElementById('storageBadge');
+  function setBadge(){
+    if(backend === 'artifact'){ badge.textContent = 'saved on device'; badge.classList.remove('warn'); }
+    else if(backend === 'local'){ badge.textContent = 'saved in browser'; badge.classList.remove('warn'); }
+    else{ badge.textContent = 'memory only — export before closing'; badge.classList.add('warn'); }
+    persistent = backend !== 'memory';
+  }
+
+  const toastEl = document.getElementById('toast');
+  let toastTimer = null;
+  function toast(msg, isErr){
+    toastEl.textContent = msg;
+    toastEl.classList.toggle('err', !!isErr);
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(()=>toastEl.classList.remove('show'), 2600);
+  }
+
+  function sleep(ms){ return new Promise(r=>setTimeout(r,ms)); }
+
+  async function storageAvailable(){
+    return typeof window.storage !== 'undefined'
+      && window.storage
+      && typeof window.storage.set === 'function';
+  }
+
+  async function loadDB(){
+    // Try artifact storage first (Claude app context)
+    if(await storageAvailable()){
+      for(let attempt=0; attempt<2; attempt++){
+        try{
+          const r = await window.storage.get(DATA_KEY, false);
+          if(r && r.value){ DB = JSON.parse(r.value); }
+          backend = 'artifact'; setBadge(); return;
+        }catch(e){
+          const msg = String(e && e.message || e);
+          if(/not found|404|no such/i.test(msg)){ backend = 'artifact'; setBadge(); return; }
+          await sleep(400);
+        }
+      }
+      try{
+        await window.storage.set(DATA_KEY+':probe', '1', false);
+        backend = 'artifact'; setBadge(); return;
+      }catch(e){ /* fall through */ }
+    }
+    // Then browser localStorage (Safari / published-link context)
+    if(localAvailable()){
+      try{
+        const raw = window.localStorage.getItem(DATA_KEY);
+        if(raw){ DB = JSON.parse(raw); }
+        backend = 'local'; setBadge(); return;
+      }catch(e){ /* fall through */ }
+    }
+    backend = 'memory'; setBadge();
+  }
+
+  async function saveDB(){
+    const payload = JSON.stringify(DB);
+    if(backend === 'artifact'){
+      for(let attempt=0; attempt<3; attempt++){
+        try{
+          await window.storage.set(DATA_KEY, payload, false);
+          return true;
+        }catch(e){ await sleep(500 * (attempt+1)); }
+      }
+      // artifact storage died mid-flight — degrade gracefully
+      backend = localAvailable() ? 'local' : 'memory';
+      setBadge();
+    }
+    if(backend === 'local'){
+      try{
+        window.localStorage.setItem(DATA_KEY, payload);
+        return true;
+      }catch(e){
+        // quota exceeded or storage revoked
+        backend = 'memory'; setBadge();
+        toast('Browser storage is full — export a backup and clear old drawn sessions.', true);
+        return false;
+      }
+    }
+    return false;
+  }
+
+  // ================= true-random tags =================
+  const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const DIGITS  = '0123456789';
+  function randInt(max){
+    const arr = new Uint32Array(1);
+    crypto.getRandomValues(arr);
+    return arr[0] % max;
+  }
+  function shuffle(a){
+    for(let i=a.length-1;i>0;i--){
+      const j = randInt(i+1);
+      [a[i],a[j]] = [a[j],a[i]];
+    }
+    return a;
+  }
+  function makeTag(){
+    const chars = [];
+    for(let i=0;i<4;i++) chars.push(LETTERS[randInt(LETTERS.length)]);
+    for(let i=0;i<4;i++) chars.push(DIGITS[randInt(DIGITS.length)]);
+    return shuffle(chars).join('');
+  }
+  function uniqueTag(){
+    const existing = new Set(DB.sessions.map(s=>s.tag));
+    let t; do{ t = makeTag(); } while(existing.has(t));
+    return t;
+  }
+
+  // ================= canvas =================
+  const canvas = document.getElementById('sketch');
+  const ctx = canvas.getContext('2d');
+  const hint = document.getElementById('canvasHint');
+  let strokes = [];
+  let currentStroke = null;
+  let drawing = false;
+
+  function dpr(){ return Math.min(window.devicePixelRatio || 1, 2); }
+  function resizeCanvas(){
+    const wrap = canvas.parentElement;
+    canvas.width = wrap.clientWidth * dpr();
+    canvas.height = wrap.clientHeight * dpr();
+    ctx.setTransform(dpr(),0,0,dpr(),0,0);
+    redraw();
+  }
+  function redraw(){
+    const w = canvas.width / dpr(), h = canvas.height / dpr();
+    ctx.clearRect(0,0,w,h);
+    ctx.strokeStyle = '#2B2620';
+    ctx.lineWidth = 2.4;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    strokes.forEach(s=>{
+      if(s.length === 1){
+        ctx.beginPath();
+        ctx.arc(s[0].x, s[0].y, 1.2, 0, Math.PI*2);
+        ctx.fillStyle = '#2B2620';
+        ctx.fill();
+        return;
+      }
+      ctx.beginPath();
+      ctx.moveTo(s[0].x, s[0].y);
+      for(let i=1;i<s.length;i++) ctx.lineTo(s[i].x, s[i].y);
+      ctx.stroke();
+    });
+    hint.style.display = strokes.length ? 'none' : 'block';
+  }
+  function getPos(e){
+    const rect = canvas.getBoundingClientRect();
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  }
+  canvas.addEventListener('pointerdown', e=>{
+    e.preventDefault();
+    drawing = true;
+    currentStroke = [getPos(e)];
+    strokes.push(currentStroke);
+    try{ canvas.setPointerCapture(e.pointerId); }catch(_){}
+    redraw();
+  });
+  canvas.addEventListener('pointermove', e=>{
+    if(!drawing) return;
+    e.preventDefault();
+    currentStroke.push(getPos(e));
+    redraw();
+  });
+  ['pointerup','pointercancel'].forEach(ev=>{
+    canvas.addEventListener(ev, ()=>{ drawing = false; currentStroke = null; });
+  });
+  // Block iOS sheet pull-down / scroll gestures while drawing.
+  // These must be non-passive to be allowed to preventDefault.
+  ['touchstart','touchmove','touchend'].forEach(ev=>{
+    canvas.addEventListener(ev, e=>{ e.preventDefault(); e.stopPropagation(); }, {passive:false});
+  });
+  document.body.addEventListener('touchmove', e=>{
+    if(drawing) e.preventDefault();
+  }, {passive:false});
+  window.addEventListener('resize', resizeCanvas);
+
+  document.getElementById('undoBtn').addEventListener('click', ()=>{ strokes.pop(); redraw(); });
+  document.getElementById('clearBtn').addEventListener('click', ()=>{ strokes = []; redraw(); });
+
+  function exportSketch(){
+    // small JPEG keeps the whole DB light: ~15-30 KB per sketch
+    const off = document.createElement('canvas');
+    const maxDim = 500;
+    const scale = Math.min(1, maxDim / Math.max(canvas.width, canvas.height));
+    off.width = Math.round(canvas.width * scale);
+    off.height = Math.round(canvas.height * scale);
+    const octx = off.getContext('2d');
+    octx.fillStyle = '#ECE6D6';
+    octx.fillRect(0,0,off.width,off.height);
+    octx.drawImage(canvas, 0,0, off.width, off.height);
+    return off.toDataURL('image/jpeg', 0.75);
+  }
+
+  // ================= intention gate =================
+  const gateEl = document.getElementById('gate');
+  let sessionOpen = false;
+
+  function openGate(){          // show the intention screen
+    sessionOpen = false;
+    gateEl.classList.remove('hidden');
+  }
+  function beginSession(){      // heart pressed
+    sessionOpen = true;
+    gateEl.classList.add('hidden');
+  }
+  document.getElementById('gateHeart').addEventListener('click', beginSession);
+
+  function verdictBadge(v){
+    if(!v) return '';
+    return '<span class="verdict-tag'+(v==='null'?' null':'')+'">'+v+'</span>';
+  }
+
+  // ================= save & seal =================
+  const saveBtn = document.getElementById('saveBtn');
+  let unsavedCount = 0;
+
+  let verdict = null;
+  const verdictRow = document.getElementById('verdictRow');
+  verdictRow.querySelectorAll('button').forEach(b=>{
+    b.addEventListener('click', ()=>{
+      const v = b.dataset.verdict;
+      if(verdict === v){
+        verdict = null;
+        b.classList.remove('selected');
+        return;
+      }
+      verdict = v;
+      verdictRow.querySelectorAll('button').forEach(x=> x.classList.toggle('selected', x===b));
+    });
+  });
+  function resetVerdict(){
+    verdict = null;
+    verdictRow.querySelectorAll('button').forEach(x=> x.classList.remove('selected'));
+  }
+
+  saveBtn.addEventListener('click', async ()=>{
+    if(strokes.length === 0){ toast('Sketch something first'); return; }
+    if(!sessionOpen){ return; }
+    if(verdict === null){ toast('Choose yes, no, or null'); return; }
+    saveBtn.disabled = true;
+    const tag = uniqueTag();
+    DB.sessions.push({
+      tag,
+      sketch: exportSketch(),
+      impression: document.getElementById('impressionInput').value.trim(),
+      verdict,
+      createdAt: new Date().toISOString(),
+      drawn:false, drawnAt:null, notes:''
+    });
+    const ok = await saveDB();
+
+    strokes = []; redraw();
+    document.getElementById('impressionInput').value = '';
+    resetVerdict();
+
+    const sealed = DB.sessions.filter(s=>!s.drawn).length;
+    if(!ok) unsavedCount++;
+    document.getElementById('sealedTag').textContent = tag;
+    document.getElementById('sealedCount').textContent =
+      sealed + ' in the hat' + (ok ? '' : ' · '+unsavedCount+' not yet exported');
+    const ov = document.getElementById('sealOverlay');
+    ov.classList.add('show');
+
+    let dismissed = false;
+    function dismissSeal(){
+      if(dismissed) return;
+      dismissed = true;
+      clearTimeout(dwell);
+      ov.removeEventListener('click', dismissSeal);
+      ov.classList.remove('show');
+      saveBtn.disabled = false;
+      // re-arm the intention gate only once the overlay has finished fading,
+      // so the tag never cross-dissolves into the heart
+      setTimeout(openGate, 450);
+    }
+    const dwell = setTimeout(dismissSeal, 4000);
+    ov.addEventListener('click', dismissSeal);
+  });
+
+  // ================= nav =================
+  document.querySelectorAll('nav .tab').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      document.querySelectorAll('nav .tab').forEach(b=>b.classList.remove('active'));
+      btn.classList.add('active');
+      document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
+      document.getElementById('view-'+btn.dataset.view).classList.add('active');
+      if(btn.dataset.view === 'draw') refreshDrawView();
+      if(btn.dataset.view === 'archive') refreshArchiveView();
+    });
+  });
+
+  // ================= draw view =================
+  function refreshDrawView(){
+    const sealed = DB.sessions.filter(s=>!s.drawn).length;
+    document.getElementById('hatCount').innerHTML = sealed
+      ? '<b>'+sealed+'</b> sealed session'+(sealed===1?'':'s')+' in the hat'
+      : 'No sealed sessions in the hat yet — record a few from New.';
+    document.getElementById('drawBtn').disabled = sealed === 0;
+    document.getElementById('drawResult').style.display = 'none';
+  }
+  document.getElementById('drawBtn').addEventListener('click', async ()=>{
+    const sealed = DB.sessions.filter(s=>!s.drawn);
+    if(sealed.length === 0) return;
+    const session = sealed[randInt(sealed.length)];
+    session.drawn = true;
+    session.drawnAt = new Date().toISOString();
+    await saveDB();
+
+    const resultEl = document.getElementById('drawResult');
+    resultEl.style.display = 'flex';
+    resultEl.innerHTML = `
+      <div class="stub drawn">
+        <span class="stub-tag mono">${session.tag}</span>
+        <span class="stub-meta">drawn now</span>
+      </div>
+      <img class="stub-sketch" src="${session.sketch}">
+      ${session.verdict ? '<div>'+verdictBadge(session.verdict)+'</div>' : ''}
+      <div style="font-size:14px; color:var(--muted);">${session.impression || '<span style="font-style:italic;">no impression logged</span>'}</div>
+      <textarea id="matchNotes" placeholder="match / outcome notes (optional)"></textarea>
+      <button class="primary" id="saveNotes">Save notes</button>
+    `;
+    document.getElementById('saveNotes').addEventListener('click', async ()=>{
+      session.notes = document.getElementById('matchNotes').value;
+      const ok = await saveDB();
+      toast(ok ? 'Notes saved' : 'Storage unavailable — notes held in memory', !ok);
+    });
+    const sealedNow = DB.sessions.filter(s=>!s.drawn).length;
+    document.getElementById('hatCount').innerHTML = sealedNow
+      ? '<b>'+sealedNow+'</b> sealed session'+(sealedNow===1?'':'s')+' in the hat'
+      : 'Hat is empty.';
+    document.getElementById('drawBtn').disabled = sealedNow === 0;
+  });
+
+  // ================= archive =================
+  function refreshArchiveView(){
+    const sorted = [...DB.sessions].sort((a,b)=> new Date(b.createdAt) - new Date(a.createdAt));
+    const sealedCt = DB.sessions.filter(s=>!s.drawn).length;
+    const drawnCt = DB.sessions.length - sealedCt;
+    document.getElementById('archiveHeader').textContent = DB.sessions.length
+      ? sealedCt+' sealed · '+drawnCt+' drawn'
+      : 'Archive';
+    const list = document.getElementById('archiveList');
+    if(sorted.length === 0){
+      list.innerHTML = '<div class="archive-empty">Nothing logged yet. Sessions you save from New will appear here.</div>';
+      return;
+    }
+    list.innerHTML = '';
+    sorted.forEach(session=>{
+      const dateStr = new Date(session.createdAt).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});
+      const wrapper = document.createElement('div');
+      wrapper.className = 'archive-item';
+      wrapper.innerHTML = `
+        <div class="stub ${session.drawn?'drawn':'sealed'}" style="cursor:${session.drawn?'pointer':'default'};">
+          <span class="stub-tag mono">${session.tag}</span>
+          <span class="stub-meta">${session.drawn ? 'drawn · '+dateStr : 'sealed · '+dateStr}</span>
+        </div>
+        <div class="expand-panel"></div>
+      `;
+      list.appendChild(wrapper);
+      if(session.drawn){
+        wrapper.querySelector('.stub').addEventListener('click', ()=>{
+          const panel = wrapper.querySelector('.expand-panel');
+          const isOpen = panel.classList.contains('open');
+          document.querySelectorAll('.expand-panel.open').forEach(p=>p.classList.remove('open'));
+          if(isOpen) return;
+          if(!panel.dataset.loaded){
+            panel.dataset.loaded = '1';
+            panel.innerHTML = `
+              <img src="${session.sketch}">
+              ${session.verdict ? '<div>'+verdictBadge(session.verdict)+'</div>' : ''}
+              <div style="font-size:14px; color:var(--muted);">${session.impression || '<span style="font-style:italic;">no impression logged</span>'}</div>
+              ${session.notes ? '<div style="font-size:13px;"><b class="mono" style="color:var(--amber); font-size:11px; text-transform:uppercase; letter-spacing:.08em;">Notes</b><br>'+session.notes+'</div>' : ''}
+              <div class="expand-row">
+                <button class="tool" data-dl>Download image</button>
+              </div>
+            `;
+            panel.querySelector('[data-dl]').addEventListener('click', async ()=>{
+              try{
+                const res = await fetch(session.sketch);
+                const blob = await res.blob();
+                const file = new File([blob], session.tag + '.jpg', {type:'image/jpeg'});
+                if(navigator.canShare && navigator.canShare({files:[file]})){
+                  await navigator.share({files:[file], title:session.tag});
+                  return;
+                }
+              }catch(e){ if(e && e.name==='AbortError') return; }
+              const a = document.createElement('a');
+              a.href = session.sketch; a.download = session.tag + '.jpg';
+              document.body.appendChild(a); a.click(); a.remove();
+            });
+          }
+          panel.classList.add('open');
+        });
+      }
+    });
+  }
+
+  // ================= backup export =================
+  async function exportBackup(){
+    if(DB.sessions.length === 0){ toast('Nothing to export yet'); return; }
+    const json = JSON.stringify(DB, null, 2);
+    const fname = 'rv-sessions-backup-' + new Date().toISOString().slice(0,10) + '.json';
+
+    // 1) native share sheet, when genuinely available
+    try{
+      const file = new File([json], fname, {type:'application/json'});
+      if(navigator.canShare && navigator.canShare({files:[file]})){
+        await navigator.share({files:[file], title:fname});
+        unsavedCount = 0;
+        toast('Exported — saved via share sheet');
+        return;
+      }
+    }catch(e){
+      if(e && e.name === 'AbortError'){ return; } // user cancelled the sheet
+    }
+
+    // 2) inside the Claude app viewer, anchor downloads open the JSON as a
+    //    document instead of saving it — use the clipboard there instead
+    if(backend === 'artifact' || await storageAvailable()){
+      try{
+        await navigator.clipboard.writeText(json);
+        unsavedCount = 0;
+        toast('Backup copied to clipboard — paste into Notes or a file.');
+        return;
+      }catch(e){ /* fall through */ }
+    }
+
+    // 3) plain anchor download (works in Safari)
+    try{
+      const blob = new Blob([json], {type:'application/json'});
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = fname;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(()=>URL.revokeObjectURL(a.href), 4000);
+      unsavedCount = 0;
+      toast('Export started');
+      return;
+    }catch(e){ /* fall through */ }
+
+    // 4) last resort: clipboard
+    try{
+      await navigator.clipboard.writeText(json);
+      unsavedCount = 0;
+      toast('Backup copied to clipboard — paste into Notes.', true);
+    }catch(e){
+      toast('Could not export in this view — try the published link in Safari.', true);
+    }
+  }
+  document.getElementById('exportBtn').addEventListener('click', exportBackup);
+
+  // ================= backup import =================
+  const importFile = document.getElementById('importFile');
+  document.getElementById('importBtn').addEventListener('click', ()=> importFile.click());
+  importFile.addEventListener('change', ()=>{
+    const f = importFile.files && importFile.files[0];
+    if(!f) return;
+    const reader = new FileReader();
+    reader.onload = ()=>{
+      try{
+        const incoming = JSON.parse(reader.result);
+        if(!incoming || !Array.isArray(incoming.sessions)) throw new Error('bad format');
+        // merge by tag: imported sessions fill in anything not already in memory;
+        // if a tag exists in both, keep whichever has more progress (drawn/notes)
+        const byTag = new Map(DB.sessions.map(s=>[s.tag, s]));
+        let added = 0, updated = 0;
+        incoming.sessions.forEach(s=>{
+          const cur = byTag.get(s.tag);
+          if(!cur){ byTag.set(s.tag, s); added++; }
+          else if((s.drawn && !cur.drawn) || (s.notes && !cur.notes)){
+            byTag.set(s.tag, {...cur, ...s}); updated++;
+          }
+        });
+        DB.sessions = [...byTag.values()];
+        saveDB(); // harmless if storage is down
+        refreshArchiveView();
+        refreshDrawView();
+        toast('Imported: '+added+' added'+(updated? ', '+updated+' updated':''));
+      }catch(e){
+        toast('Could not read that file — is it an rv-sessions backup?', true);
+      }
+      importFile.value = '';
+    };
+    reader.readAsText(f);
+  });
+
+  // ================= init =================
+  resizeCanvas();
+  loadDB().then(()=>{ refreshDrawView(); });
+})();
+</script>
+</body>
+</html>
