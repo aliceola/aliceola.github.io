@@ -195,7 +195,8 @@
     color:var(--muted); text-transform:uppercase; letter-spacing:0.1em; flex-shrink:0;
     display:flex; justify-content:space-between; align-items:center; gap:8px;
   }
-  .archive-header button{ padding:8px 10px; font-size:10px; }
+  .archive-header button{ padding:8px 9px; font-size:10px; letter-spacing:.04em; }
+  .archive-header > span:first-child{ white-space:nowrap; }
   .archive-list{ flex:1; overflow-y:auto; padding:0 16px 16px; display:flex; flex-direction:column; gap:8px; }
   .archive-empty{ margin:auto; color:var(--muted); font-size:14px; text-align:center; padding:0 30px; font-style:italic; }
   .expand-panel{ margin-top:6px; padding:12px; background:var(--ink); border:1px solid var(--hairline); border-radius:3px; display:none; flex-direction:column; gap:10px; }
@@ -204,6 +205,22 @@
   .expand-row{ display:flex; gap:8px; }
   .expand-row button{ flex:1; }
   .archive-item{ display:flex; flex-direction:column; }
+  .expand-row button.danger, .action-bar button.danger{ color:#E0A199; border-color:#6B3A33; }
+  .expand-row button.danger.armed, .action-bar button.danger.armed{ background:#B0503F; color:var(--paper); border-color:#B0503F; }
+  /* selection mode: the stub's punched hole becomes the checkbox */
+  .archive-list.selecting .stub{ cursor:pointer !important; }
+  .archive-list.selecting .stub::before{ width:13px; height:13px; left:14px; box-shadow: inset 0 0 0 1.5px var(--muted); }
+  .archive-list.selecting .stub.picked{ background:#2C2A27; }
+  .archive-list.selecting .stub.picked::before{ background:var(--amber); box-shadow: inset 0 0 0 1.5px var(--amber); }
+  .action-bar{
+    flex-shrink:0; border-top:1px solid var(--hairline); background:var(--ink);
+    padding:10px 16px 12px; display:none; flex-direction:column; gap:8px;
+  }
+  .action-bar.show{ display:flex; }
+  .action-bar .bar-info{ font-family:'IBM Plex Mono',monospace; font-size:11px; letter-spacing:.1em; text-transform:uppercase; color:var(--muted); display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  .action-bar .bar-info button{ background:none; border:none; color:var(--amber); font:inherit; letter-spacing:inherit; text-transform:inherit; padding:4px 0; cursor:pointer; }
+  .action-bar .btn-row button{ flex:1; }
+  .bar-warn{ font-size:13px; color:#E0A199; line-height:1.4; }
 
   .toast{
     position:fixed; bottom:calc(20px + env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%);
@@ -212,6 +229,7 @@
     opacity:0; pointer-events:none; transition:opacity .2s; z-index:50; max-width:88vw; text-align:center;
   }
   .toast.show{ opacity:1; }
+  body.selecting .toast{ bottom:calc(150px + env(safe-area-inset-bottom)); }
   .toast.err{ border-color:#B0503F; color:#E0A199; }
 
   ::-webkit-scrollbar{ width:0; height:0; }
@@ -230,7 +248,7 @@
   <!-- NEW SESSION VIEW -->
   <section class="view active" id="view-new">
     <div class="eyebrow">
-      <span>Precog session · v7.3</span>
+      <span>Precog session · v7.4</span>
       <span class="storage-badge mono" id="storageBadge"></span>
     </div>
     <div class="canvas-wrap">
@@ -281,12 +299,28 @@
     <div class="archive-header">
       <span id="archiveHeader">Archive</span>
       <span style="display:flex; gap:6px;">
+        <button class="tool" id="selectBtn">Select</button>
         <button class="tool" id="importBtn">Import</button>
         <button class="tool" id="exportBtn">Export</button>
       </span>
     </div>
     <input type="file" id="importFile" accept=".json,application/json" style="display:none;">
     <div class="archive-list" id="archiveList"></div>
+    <div class="action-bar" id="actionBar">
+      <div class="bar-info">
+        <span id="pickCount">0 selected</span>
+        <span style="display:flex; gap:14px;">
+          <button type="button" id="pickAll">Select all</button>
+          <button type="button" id="pickNone">Clear</button>
+        </span>
+      </div>
+      <div class="bar-warn" id="barWarn" hidden></div>
+      <div class="btn-row">
+        <button class="tool" id="barDone">Done</button>
+        <button class="tool danger" id="barDelete">Delete</button>
+        <button class="primary" id="barExport">Export</button>
+      </div>
+    </div>
   </section>
 
 </main>
@@ -652,6 +686,77 @@
   });
 
   // ================= archive =================
+  let selecting = false;
+  const picked = new Set();          // tags chosen in select mode
+  const archiveList = document.getElementById('archiveList');
+  const actionBar = document.getElementById('actionBar');
+
+  // tap-twice-to-confirm for destructive buttons
+  function armButton(btn, armedLabel, onConfirm){
+    const original = btn.textContent;
+    let timer = null;
+    btn.addEventListener('click', ()=>{
+      if(btn.classList.contains('armed')){
+        clearTimeout(timer);
+        btn.classList.remove('armed'); btn.textContent = original;
+        onConfirm();
+        return;
+      }
+      btn.classList.add('armed'); btn.textContent = armedLabel;
+      timer = setTimeout(()=>{ btn.classList.remove('armed'); btn.textContent = original; }, 3500);
+    });
+    return ()=>{ clearTimeout(timer); btn.classList.remove('armed'); btn.textContent = original; };
+  }
+
+  async function deleteSessions(tags){
+    const set = new Set(tags);
+    const n = DB.sessions.filter(s=>set.has(s.tag)).length;
+    DB.sessions = DB.sessions.filter(s=>!set.has(s.tag));
+    tags.forEach(t=>picked.delete(t));
+    const ok = await saveDB();
+    refreshArchiveView();
+    toast(n+' session'+(n===1?'':'s')+' deleted'+(ok?'':' · storage unavailable'), !ok);
+  }
+
+  function updateActionBar(){
+    actionBar.classList.toggle('show', selecting);
+    archiveList.classList.toggle('selecting', selecting);
+    document.body.classList.toggle('selecting', selecting);
+    document.getElementById('selectBtn').textContent = selecting ? 'Cancel' : 'Select';
+    const n = picked.size;
+    document.getElementById('pickCount').textContent = n+' selected';
+    document.getElementById('barExport').disabled = n===0;
+    document.getElementById('barDelete').disabled = n===0;
+    const sealedPicked = DB.sessions.filter(s=>picked.has(s.tag) && !s.drawn).length;
+    const warn = document.getElementById('barWarn');
+    if(sealedPicked){
+      warn.hidden = false;
+      warn.textContent = sealedPicked+' of these '+(sealedPicked===1?'is':'are')+' still sealed in the hat. Deleting removes '+(sealedPicked===1?'it':'them')+' from the hat for good.';
+    } else warn.hidden = true;
+  }
+  function setSelecting(on){
+    selecting = on;
+    picked.clear();
+    resetBarDelete();
+    document.querySelectorAll('.expand-panel.open').forEach(p=>p.classList.remove('open'));
+    refreshArchiveView();
+  }
+  document.getElementById('selectBtn').addEventListener('click', ()=> setSelecting(!selecting));
+  document.getElementById('barDone').addEventListener('click', ()=> setSelecting(false));
+  document.getElementById('pickAll').addEventListener('click', ()=>{
+    DB.sessions.forEach(s=>picked.add(s.tag)); refreshArchiveView();
+  });
+  document.getElementById('pickNone').addEventListener('click', ()=>{
+    picked.clear(); refreshArchiveView();
+  });
+  document.getElementById('barExport').addEventListener('click', ()=>{
+    const chosen = DB.sessions.filter(s=>picked.has(s.tag));
+    if(chosen.length) exportSessions(chosen, chosen.length===1 ? chosen[0].tag : chosen.length+'-sessions');
+  });
+  const resetBarDelete = armButton(document.getElementById('barDelete'), 'Tap again to delete', ()=>{
+    deleteSessions([...picked]);
+  });
+
   function refreshArchiveView(){
     const sorted = [...DB.sessions].sort((a,b)=> new Date(b.createdAt) - new Date(a.createdAt));
     const sealedCt = DB.sessions.filter(s=>!s.drawn).length;
@@ -659,7 +764,12 @@
     document.getElementById('archiveHeader').textContent = DB.sessions.length
       ? sealedCt+' sealed · '+drawnCt+' drawn'
       : 'Archive';
-    const list = document.getElementById('archiveList');
+    // drop selections for sessions that no longer exist
+    const live = new Set(DB.sessions.map(s=>s.tag));
+    [...picked].forEach(t=>{ if(!live.has(t)) picked.delete(t); });
+    if(sorted.length === 0 && selecting){ selecting = false; }
+    updateActionBar();
+    const list = archiveList;
     if(sorted.length === 0){
       list.innerHTML = '<div class="archive-empty">Nothing logged yet. Sessions you save from New will appear here.</div>';
       return;
@@ -670,56 +780,80 @@
       const wrapper = document.createElement('div');
       wrapper.className = 'archive-item';
       wrapper.innerHTML = `
-        <div class="stub ${session.drawn?'drawn':'sealed'}" style="cursor:${session.drawn?'pointer':'default'};">
+        <div class="stub ${session.drawn?'drawn':'sealed'}${picked.has(session.tag)?' picked':''}" style="cursor:${session.drawn?'pointer':'default'};">
           <span class="stub-tag mono">${session.tag}</span>
           <span class="stub-meta">${session.drawn ? 'drawn · '+dateStr : 'sealed · '+dateStr}</span>
         </div>
         <div class="expand-panel"></div>
       `;
       list.appendChild(wrapper);
-      if(session.drawn){
-        wrapper.querySelector('.stub').addEventListener('click', ()=>{
-          const panel = wrapper.querySelector('.expand-panel');
-          const isOpen = panel.classList.contains('open');
-          document.querySelectorAll('.expand-panel.open').forEach(p=>p.classList.remove('open'));
-          if(isOpen) return;
-          if(!panel.dataset.loaded){
-            panel.dataset.loaded = '1';
-            panel.innerHTML = `
-              <img src="${session.sketch}">
-              ${session.verdict ? '<div>'+verdictBadge(session.verdict)+'</div>' : ''}
-              <div style="font-size:14px; color:var(--muted);">${session.impression || '<span style="font-style:italic;">no impression logged</span>'}</div>
-              ${session.notes ? '<div style="font-size:13px;"><b class="mono" style="color:var(--amber); font-size:11px; text-transform:uppercase; letter-spacing:.08em;">Notes</b><br>'+session.notes+'</div>' : ''}
-              <div class="expand-row">
-                <button class="tool" data-dl>Download image</button>
-              </div>
-            `;
-            panel.querySelector('[data-dl]').addEventListener('click', async ()=>{
-              try{
-                const res = await fetch(session.sketch);
-                const blob = await res.blob();
-                const file = new File([blob], session.tag + '.jpg', {type:'image/jpeg'});
-                if(navigator.canShare && navigator.canShare({files:[file]})){
-                  await navigator.share({files:[file], title:session.tag});
-                  return;
-                }
-              }catch(e){ if(e && e.name==='AbortError') return; }
-              const a = document.createElement('a');
-              a.href = session.sketch; a.download = session.tag + '.jpg';
-              document.body.appendChild(a); a.click(); a.remove();
-            });
-          }
-          panel.classList.add('open');
-        });
-      }
+      const stub = wrapper.querySelector('.stub');
+      stub.addEventListener('click', ()=>{
+        if(selecting){
+          if(picked.has(session.tag)) picked.delete(session.tag); else picked.add(session.tag);
+          stub.classList.toggle('picked', picked.has(session.tag));
+          resetBarDelete();
+          updateActionBar();
+          return;
+        }
+        if(!session.drawn) return;   // sealed sessions stay closed
+        const panel = wrapper.querySelector('.expand-panel');
+        const isOpen = panel.classList.contains('open');
+        document.querySelectorAll('.expand-panel.open').forEach(p=>p.classList.remove('open'));
+        if(isOpen) return;
+        if(!panel.dataset.loaded){
+          panel.dataset.loaded = '1';
+          panel.innerHTML = `
+            <img src="${session.sketch}">
+            ${session.verdict ? '<div>'+verdictBadge(session.verdict)+'</div>' : ''}
+            <div style="font-size:14px; color:var(--muted);">${session.impression || '<span style="font-style:italic;">no impression logged</span>'}</div>
+            ${session.notes ? '<div style="font-size:13px;"><b class="mono" style="color:var(--amber); font-size:11px; text-transform:uppercase; letter-spacing:.08em;">Notes</b><br>'+session.notes+'</div>' : ''}
+            <div class="expand-row">
+              <button class="tool" data-dl>Image</button>
+              <button class="tool" data-ex>Export</button>
+              <button class="tool danger" data-del>Delete</button>
+            </div>
+          `;
+          panel.querySelector('[data-ex]').addEventListener('click', ()=> exportSessions([session], session.tag));
+          armButton(panel.querySelector('[data-del]'), 'Tap again', ()=> deleteSessions([session.tag]));
+          panel.querySelector('[data-dl]').addEventListener('click', async ()=>{
+            try{
+              const res = await fetch(session.sketch);
+              const blob = await res.blob();
+              const file = new File([blob], session.tag + '.jpg', {type:'image/jpeg'});
+              if(navigator.canShare && navigator.canShare({files:[file]})){
+                await navigator.share({files:[file], title:session.tag});
+                return;
+              }
+            }catch(e){ if(e && e.name==='AbortError') return; }
+            const a = document.createElement('a');
+            a.href = session.sketch; a.download = session.tag + '.jpg';
+            document.body.appendChild(a); a.click(); a.remove();
+          });
+        }
+        panel.classList.add('open');
+      });
     });
   }
 
   // ================= backup export =================
+  // Exports any subset of sessions in the same backup format, so every
+  // export (one session, a selection, or everything) can be re-imported.
+  async function exportSessions(list, label){
+    if(!list.length){ toast('Nothing to export yet'); return; }
+    const isAll = list.length === DB.sessions.length;
+    const json = JSON.stringify({ sessions: list }, null, 2);
+    const fname = 'rv-sessions-' + (label ? label+'-' : '') + new Date().toISOString().slice(0,10) + '.json';
+    const unsavedBefore = unsavedCount;
+    const done = ()=>{ if(!isAll) unsavedCount = unsavedBefore; };
+    try{ return await exportJSON(json, fname); } finally { done(); }
+  }
   async function exportBackup(){
     if(DB.sessions.length === 0){ toast('Nothing to export yet'); return; }
-    const json = JSON.stringify(DB, null, 2);
-    const fname = 'rv-sessions-backup-' + new Date().toISOString().slice(0,10) + '.json';
+    return exportJSON(JSON.stringify(DB, null, 2),
+      'rv-sessions-backup-' + new Date().toISOString().slice(0,10) + '.json');
+  }
+  async function exportJSON(json, fname){
 
     // 1) native share sheet, when genuinely available
     try{
