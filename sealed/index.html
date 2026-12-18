@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-y/SofdgEUiexsc8rW9vR7T/aTqW52Wn6sDzub0PF0ZQ='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data: blob:; connect-src data:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Sealed — Precog Session Log</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -248,7 +249,7 @@
   <!-- NEW SESSION VIEW -->
   <section class="view active" id="view-new">
     <div class="eyebrow">
-      <span>Precog session · v7.4</span>
+      <span>Precog session · v7.5</span>
       <span class="storage-badge mono" id="storageBadge"></span>
     </div>
     <div class="canvas-wrap">
@@ -338,6 +339,44 @@
   const DATA_KEY = 'rv-data-v2';
   let DB = { sessions: [] };   // each: {tag, sketch, impression, createdAt, drawn, drawnAt, notes}
   let persistent = false;
+
+  // ---- safety helpers (v7.5) ----
+  // Everything shown on screen is escaped, and every session is checked
+  // field by field, so an edited or malicious backup file can't run code.
+  function esc(v){
+    return String(v == null ? '' : v)
+      .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+      .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+  }
+  const TAG_RE = /^[A-Z0-9]{8}$/;
+  const SKETCH_RE = /^data:image\/(jpeg|png);base64,[A-Za-z0-9+\/=]+$/;
+  const VERDICTS = ['yes','no','null'];
+  function isoOrNull(v){
+    if(typeof v !== 'string') return null;
+    const d = new Date(v);
+    return isNaN(d) ? null : d.toISOString();
+  }
+  function cleanSession(s){
+    if(!s || typeof s !== 'object') return null;
+    if(typeof s.tag !== 'string' || !TAG_RE.test(s.tag)) return null;
+    if(typeof s.sketch !== 'string' || !SKETCH_RE.test(s.sketch)) return null;
+    const createdAt = isoOrNull(s.createdAt);
+    if(!createdAt) return null;
+    return {
+      tag: s.tag,
+      sketch: s.sketch,
+      impression: typeof s.impression === 'string' ? s.impression.slice(0, 2000) : '',
+      verdict: VERDICTS.includes(s.verdict) ? s.verdict : null,
+      createdAt,
+      drawn: s.drawn === true,
+      drawnAt: s.drawn === true ? isoOrNull(s.drawnAt) : null,
+      notes: typeof s.notes === 'string' ? s.notes.slice(0, 20000) : ''
+    };
+  }
+  function cleanDB(obj){
+    const list = (obj && Array.isArray(obj.sessions)) ? obj.sessions : [];
+    return { sessions: list.map(cleanSession).filter(Boolean) };
+  }
   let backend = 'memory';      // 'artifact' | 'local' | 'memory'
 
   function localAvailable(){
@@ -381,7 +420,7 @@
       for(let attempt=0; attempt<2; attempt++){
         try{
           const r = await window.storage.get(DATA_KEY, false);
-          if(r && r.value){ DB = JSON.parse(r.value); }
+          if(r && r.value){ DB = cleanDB(JSON.parse(r.value)); }
           backend = 'artifact'; setBadge(); return;
         }catch(e){
           const msg = String(e && e.message || e);
@@ -398,7 +437,7 @@
     if(localAvailable()){
       try{
         const raw = window.localStorage.getItem(DATA_KEY);
-        if(raw){ DB = JSON.parse(raw); }
+        if(raw){ DB = cleanDB(JSON.parse(raw)); }
         backend = 'local'; setBadge(); return;
       }catch(e){ /* fall through */ }
     }
@@ -561,7 +600,8 @@
 
   function verdictBadge(v){
     if(!v) return '';
-    return '<span class="verdict-tag'+(v==='null'?' null':'')+'">'+v+'</span>';
+    if(!VERDICTS.includes(v)) return '';
+    return '<span class="verdict-tag'+(v==='null'?' null':'')+'">'+esc(v)+'</span>';
   }
 
   // ================= save & seal =================
@@ -664,12 +704,12 @@
     resultEl.style.display = 'flex';
     resultEl.innerHTML = `
       <div class="stub drawn">
-        <span class="stub-tag mono">${session.tag}</span>
+        <span class="stub-tag mono">${esc(session.tag)}</span>
         <span class="stub-meta">drawn now</span>
       </div>
-      <img class="stub-sketch" src="${session.sketch}">
+      <img class="stub-sketch" src="${esc(session.sketch)}">
       ${session.verdict ? '<div>'+verdictBadge(session.verdict)+'</div>' : ''}
-      <div style="font-size:14px; color:var(--muted);">${session.impression || '<span style="font-style:italic;">no impression logged</span>'}</div>
+      <div style="font-size:14px; color:var(--muted);">${session.impression ? esc(session.impression) : '<span style="font-style:italic;">no impression logged</span>'}</div>
       <textarea id="matchNotes" placeholder="match / outcome notes (optional)"></textarea>
       <button class="primary" id="saveNotes">Save notes</button>
     `;
@@ -781,7 +821,7 @@
       wrapper.className = 'archive-item';
       wrapper.innerHTML = `
         <div class="stub ${session.drawn?'drawn':'sealed'}${picked.has(session.tag)?' picked':''}" style="cursor:${session.drawn?'pointer':'default'};">
-          <span class="stub-tag mono">${session.tag}</span>
+          <span class="stub-tag mono">${esc(session.tag)}</span>
           <span class="stub-meta">${session.drawn ? 'drawn · '+dateStr : 'sealed · '+dateStr}</span>
         </div>
         <div class="expand-panel"></div>
@@ -804,10 +844,10 @@
         if(!panel.dataset.loaded){
           panel.dataset.loaded = '1';
           panel.innerHTML = `
-            <img src="${session.sketch}">
+            <img src="${esc(session.sketch)}">
             ${session.verdict ? '<div>'+verdictBadge(session.verdict)+'</div>' : ''}
-            <div style="font-size:14px; color:var(--muted);">${session.impression || '<span style="font-style:italic;">no impression logged</span>'}</div>
-            ${session.notes ? '<div style="font-size:13px;"><b class="mono" style="color:var(--amber); font-size:11px; text-transform:uppercase; letter-spacing:.08em;">Notes</b><br>'+session.notes+'</div>' : ''}
+            <div style="font-size:14px; color:var(--muted);">${session.impression ? esc(session.impression) : '<span style="font-style:italic;">no impression logged</span>'}</div>
+            ${session.notes ? '<div style="font-size:13px; white-space:pre-wrap;"><b class="mono" style="color:var(--amber); font-size:11px; text-transform:uppercase; letter-spacing:.08em;">Notes</b><br>'+esc(session.notes)+'</div>' : ''}
             <div class="expand-row">
               <button class="tool" data-dl>Image</button>
               <button class="tool" data-ex>Export</button>
@@ -818,6 +858,7 @@
           armButton(panel.querySelector('[data-del]'), 'Tap again', ()=> deleteSessions([session.tag]));
           panel.querySelector('[data-dl]').addEventListener('click', async ()=>{
             try{
+              if(!SKETCH_RE.test(session.sketch)) return;
               const res = await fetch(session.sketch);
               const blob = await res.blob();
               const file = new File([blob], session.tag + '.jpg', {type:'image/jpeg'});
@@ -911,6 +952,7 @@
   importFile.addEventListener('change', ()=>{
     const f = importFile.files && importFile.files[0];
     if(!f) return;
+    if(f.size > 50*1024*1024){ toast('That file is too big to be a Sealed backup.', true); importFile.value=''; return; }
     const reader = new FileReader();
     reader.onload = ()=>{
       try{
@@ -919,8 +961,10 @@
         // merge by tag: imported sessions fill in anything not already in memory;
         // if a tag exists in both, keep whichever has more progress (drawn/notes)
         const byTag = new Map(DB.sessions.map(s=>[s.tag, s]));
-        let added = 0, updated = 0;
-        incoming.sessions.forEach(s=>{
+        let added = 0, updated = 0, skipped = 0;
+        incoming.sessions.forEach(raw=>{
+          const s = cleanSession(raw);
+          if(!s){ skipped++; return; }
           const cur = byTag.get(s.tag);
           if(!cur){ byTag.set(s.tag, s); added++; }
           else if((s.drawn && !cur.drawn) || (s.notes && !cur.notes)){
@@ -931,7 +975,7 @@
         saveDB(); // harmless if storage is down
         refreshArchiveView();
         refreshDrawView();
-        toast('Imported: '+added+' added'+(updated? ', '+updated+' updated':''));
+        toast('Imported: '+added+' added'+(updated? ', '+updated+' updated':'')+(skipped? ', '+skipped+' skipped (unreadable)':''), !!skipped);
       }catch(e){
         toast('Could not read that file — is it an rv-sessions backup?', true);
       }
