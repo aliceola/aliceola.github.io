@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-kupUSfEAn7zq60Z0NhcT0/qoTu17TqeZg/2fNeUs7OI='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-XmGeUv2nBPMOhV0wP1NGjcld56z/mMiKcggUnbkQPBs='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Sigil builder</title>
 <meta name="description" content="Turn a wish into a simple symbol you can draw, even if you can't draw.">
@@ -58,7 +58,7 @@ dialog::backdrop{background:#0b0922cc}
 <circle id="hit" cx="200" cy="200" r="190" tabindex="0" role="button" aria-label="Unconditional love. What is this ring?"/>
 </svg><svg id="ink" viewBox="0 0 400 400" aria-hidden="true"><g id="dots" fill="#a99de8"></g><g id="flying"></g><path id="base"/><path id="trace" pathLength="1" stroke-dasharray="1 2"/><circle id="first" r="8" fill="#1c184b" stroke="url(#sun)" stroke-width="5"/><circle id="pen" r="9" fill="#fff"/></svg></div>
 <p id="tip" class="after">Don't like the shape? Hit “Rearrange.”</p>
-<div class="row after"><button id="undo">Undo</button><button id="mix">Rearrange</button><button id="clear">Wipe clean</button><button id="show">Show me how to draw it</button></div>
+<div class="row after"><button id="undo">Undo</button><button id="mix">Rearrange</button><button id="clear">Wipe clean</button><button id="show">Show me how to draw it</button><button id="again">Start over</button></div>
 <p class="after" style="margin-top:16px;color:#cfc6f2">It's all one line, and it doesn't have to be perfect. Start at the little circle. Tap a used letter to pull it back out.</p></main>
 <dialog id="why" aria-labelledby="t"><svg id="big" viewBox="140 2 120 34" aria-hidden="true"></svg>
 <div class="say"><h2 id="t">Unconditional love included</h2>
@@ -238,6 +238,7 @@ function plan(){if(items.length<2||next?.key===key())return;const me=next={key:k
  const go=()=>{if(next!==me||me.key!==key())return;if(raf||tour||flights.length)return setTimeout(go,120);build(me.list.slice(0,k));
   if(k++<me.list.length)return setTimeout(go,8);if(same(me.list,items)&&++tries<6){me.list=fresh();k=1;return setTimeout(go,8)}me.ready=true};setTimeout(go,60)}
 $('mix').onclick=()=>{landAll();let l=next?.ready&&next.key===key()?next.list:null;if(!l)for(let k=0;k<6;k++){l=fresh();if(!same(l,items))break}items=l;draw();plan()};
+$('again').onclick=()=>{$('wish').value='';history.scrollRestoration='manual';location.reload()};
 $('show').onclick=()=>{if(!items.length)return;endTour();landAll();const b=build(),grid=[];if(b.v)for(let y=0;y<=b.g[1];y++)for(let x=0;x<=b.g[0];x++)grid.push([x,y]);
  const all=fit(b.look,grid),p=all.slice(0,N),tr=$('trace'),pen=$('pen');goal=p;ghosts.forEach(g=>g.el.remove());ghosts=[];
  $('dots').innerHTML=all.slice(N).map(q=>`<circle cx="${q[0]}" cy="${q[1]}" r="5"/>`).join('');$('dots').style.opacity=1;$('base').style.opacity=.25;
