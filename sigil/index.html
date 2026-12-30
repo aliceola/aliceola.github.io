@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Sigil builder</title>
+<meta name="description" content="Turn a wish into a simple symbol you can draw, even if you can't draw.">
+<meta name="robots" content="noindex">
+<meta property="og:title" content="Build your sigil">
+<meta property="og:description" content="Turn a wish into a simple symbol you can draw, even if you can't draw.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#15123a;color:#f6efff;color-scheme:dark;font:17px/1.5 Jost,Futura,"Century Gothic",sans-serif;overflow-x:clip}
+main{max-width:600px;margin:auto;padding:20px 16px 40px;text-align:center}
+h1{font-size:34px;line-height:1.05;font-weight:500;margin:0 0 4px}
+p{margin:0 0 10px}
+#pad{display:block;overflow:visible;width:100%;max-width:540px;margin:8px auto;user-select:none;-webkit-user-select:none}
+#inside{fill:#1c184b}
+#hit{fill:none;stroke:transparent;stroke-width:34;pointer-events:stroke;cursor:pointer;outline:none}
+#pad:has(#hit:focus-visible) #ring{fill:#fff}
+#ink path{fill:none;stroke:url(#sun);stroke-width:7;stroke-linecap:round;stroke-linejoin:round}
+#ink{pointer-events:none}#show{background:#ff8a4a;color:#15123a}#hint{fill:#b9aee6;font-size:17px;text-anchor:middle;pointer-events:none}
+.row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+button{font:inherit;font-weight:500;min-height:44px;padding:8px 16px;border-radius:22px;border:2px solid #ff8a4a;background:none;color:inherit;cursor:pointer}
+button:disabled{opacity:.4;cursor:default}button:focus-visible{outline:3px solid #ffe14d;outline-offset:3px}
+form{display:flex;gap:8px;margin:14px 0 0}
+#wish{flex:1;font:inherit;height:48px;padding:0 16px;border-radius:24px;border:2px solid #6f63b8;background:#1c184b;color:inherit}
+#wish::placeholder{color:#b3a9dd}#wish:focus-visible{outline:3px solid #ffe14d;outline-offset:2px}
+form button{background:#ff8a4a;color:#15123a;white-space:nowrap;height:48px}
+#say{min-height:26px;margin:12px 0 6px}
+#tray{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-content:center;min-height:48px}
+#tray span{display:inline-block;font-size:24px;font-weight:500;line-height:1.3;max-width:30px;transition:transform .55s ease-in,opacity .55s,max-width .3s .4s,margin .3s .4s;white-space:pre;margin-right:-4px}
+#tray .bad{color:#ff6f8b}#tray .gone{transform:translateY(46px) rotate(50deg);opacity:0;max-width:0;margin-right:-6px}
+#tray button{width:46px;height:46px;padding:0;border-radius:14px;font-size:22px;border-color:#ffb35c;background:#2a2468}
+#tray button[aria-pressed=true]{opacity:.42;border-style:dashed;background:none}
+@media(prefers-reduced-motion:reduce){#tray span{transition:none}}
+dialog{border:0;border-radius:22px;padding:0;width:min(440px,calc(100% - 32px));background:#f6efff;color:#1b1645;overflow:auto}
+dialog::backdrop{background:#0b0922cc}
+#big{display:block;width:100%;background:#15123a}
+.say{padding:20px 24px 24px;text-align:left}h2{font-size:26px;line-height:1.1;font-weight:600;margin:0 0 10px}
+.say button{background:#1b1645;border-color:#1b1645;color:#fff;margin-top:6px}
+</style></head><body><main>
+<h1>Build your sigil</h1>
+<form id="f"><input id="wish" maxlength="90" autocomplete="off" aria-label="Your intention" placeholder="Type what you want"><button>Weed it</button></form>
+<p id="say" role="status">Say it as if it's already true.</p><div id="tray"></div>
+<svg id="pad" viewBox="0 0 400 400" aria-label="Your sigil inside a ring of words">
+<defs><linearGradient id="sun" gradientUnits="userSpaceOnUse" x1="0" y1="10" x2="0" y2="390"><stop offset="0" stop-color="#ffe14d"/><stop offset=".4" stop-color="#ff8a4a"/><stop offset=".65" stop-color="#ff4d6d"/><stop offset="1" stop-color="#a45cf0"/></linearGradient></defs>
+<circle id="inside" cx="200" cy="200" r="173"/>
+<g id="ring" fill="url(#sun)"></g>
+<text id="hint" x="200" y="205">Your sigil grows here</text>
+<g id="ink"></g>
+<circle id="hit" cx="200" cy="200" r="190" tabindex="0" role="button" aria-label="Unconditional love. What is this ring?"/>
+</svg>
+<div class="row"><button id="undo">Undo</button><button id="mix">Rearrange</button><button id="clear">Wipe clean</button><button id="show">Show me how to draw it</button></div>
+<p style="margin-top:16px;color:#cfc6f2">It's all one line, and it doesn't have to be perfect. Start at the little circle. Tap a used letter to pull it back out.</p></main>
+<dialog id="why" aria-labelledby="t"><svg id="big" viewBox="140 2 120 34" aria-hidden="true"></svg>
+<div class="say"><h2 id="t">Unconditional love included</h2>
+<p>This is the seatbelt. Every sigil you make here sits inside it, whatever the sigil is for.</p>
+<p>You don't have to feel it. You don't have to approve of anyone, or get in touch with them.</p>
+<p>You set the intention and let it go. The universe handles delivery, and whether it lands is not your business.</p>
+<p>It covers you, too.</p>
+<button id="ok">Back to my sigil</button></div></dialog>
+<script>{
+const $=i=>document.getElementById(i),pad=$('pad'),ink=$('ink'),ctx=document.createElement('canvas').getContext('2d');
+const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+let items=[],left=[],cur=null,line=null,ghost=null,dot=null,dots=[],raf=0,run=0;
+function ring(){
+ const s=4.5,word='UNCONDITIONAL LOVE ';
+ ctx.font='500 100px Jost,Futura,"Century Gothic",sans-serif';
+ const ws=[...word].map(c=>ctx.measureText(c).width/100*s+s*.09),one=ws.reduce((a,b)=>a+b);
+ let out='',n=Math.max(1,Math.floor(17/(s*1.25)));if(n>3)n=3;
+ for(let k=0;k<n;k++){
+  const r=190+(k-(n-1)/2)*s*1.25-s*.35,C=2*Math.PI*r,reps=Math.max(1,Math.round(C/one)),f=C/(reps*one);
+  let d=k*one/2-one/2;
+  for(let i=0;i<reps;i++)[...word].forEach((c,j)=>{const w=ws[j]*f,a=(d+w/2)/r;d+=w;
+   if(c!==' ')out+=`<text font-size="${s}" x="${(200+r*Math.sin(a)).toFixed(2)}" y="${(200-r*Math.cos(a)).toFixed(2)}" transform="rotate(${(a*180/Math.PI).toFixed(2)} ${(200+r*Math.sin(a)).toFixed(2)} ${(200-r*Math.cos(a)).toFixed(2)})">${c}</text>`});
+ }
+ $('ring').innerHTML=`<g text-anchor="middle" font-weight="500">${out}</g>`;
+}
+// Every letter is one pen stroke, 2 units tall, y down. Each becomes N evenly spaced points,
+// so two letters blend by averaging point 1 with point 1, point 2 with point 2, and so on.
+const N=128,arc=(x,y,q,a,b)=>Array.from({length:25},(_,i)=>{const z=(a+(b-a)*i/24)*Math.PI/180;return[x+q*Math.cos(z),y+q*Math.sin(z)]});
+const h=.5,G={B:[[-h,1],[-h,-1],...arc(0,-h,h,-90,90),...arc(0,h,h,-90,90),[-h,1]],C:arc(0,0,1,-45,-315),D:[[-h,1],[-h,-1],...arc(-h,0,1,-90,90)],
+F:[[h,-1],[-h,-1],[-h,0],[h,0],[-h,0],[-h,1]],G:[...arc(0,0,1,-45,-360),[0,0]],H:[[-h,-1],[-h,1],[-h,0],[h,0],[h,-1],[h,1]],
+J:[[h,-1],...arc(0,h,h,0,180)],K:[[-h,-1],[-h,1],[-h,0],[h,-1],[-h,0],[h,1]],L:[[-h,-1],[-h,1],[h,1]],M:[[-1,1],[-1,-1],[0,0],[1,-1],[1,1]],
+N:[[-h,1],[-h,-1],[h,1],[h,-1]],P:[[-h,1],[-h,-1],...arc(0,-h,h,-90,90),[-h,0]],Q:[...arc(0,0,1,45,405),[1,1]],
+R:[[-h,1],[-h,-1],...arc(0,-h,h,-90,90),[-h,0],[h,1]],S:[...arc(0,-h,h,0,-270),...arc(0,h,h,-90,180)],T:[[-1,-1],[1,-1],[0,-1],[0,1]],
+V:[[-h,-1],[0,1],[h,-1]],W:[[-1,-1],[-h,1],[0,0],[h,1],[1,-1]],X:[[-h,-1],[h,1],[h,-1],[-h,1]],Y:[[-h,-1],[0,0],[h,-1],[-h,1]],Z:[[-h,-1],[h,-1],[-h,1],[h,1]]};
+const even=p=>{const d=[0];for(let i=1;i<p.length;i++)d.push(d[i-1]+Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]));let j=0;
+ return Array.from({length:N},(_,i)=>{const s=d[d.length-1]*i/(N-1);while(j<p.length-2&&d[j+1]<s)j++;const u=Math.min(1,(s-d[j])/(d[j+1]-d[j]||1));
+  return[p[j][0]+(p[j+1][0]-p[j][0])*u,p[j][1]+(p[j+1][1]-p[j][1])*u]})};
+const norm=p=>{let x=0,y=0;for(const q of p){x+=q[0]/N;y+=q[1]/N}let m=0;for(const q of p)m+=((q[0]-x)**2+(q[1]-y)**2)/N;m=Math.sqrt(m)||1;return p.map(q=>[(q[0]-x)/m,(q[1]-y)/m])};
+const smooth=(p,g)=>{const k=Math.ceil(3*g),w=[];let sum=0;for(let i=-k;i<=k;i++){const v=Math.exp(-.5*(i/g)**2);w.push(v);sum+=v}
+ const get=i=>i<0?[2*p[0][0]-p[-i][0],2*p[0][1]-p[-i][1]]:i>=N?[2*p[N-1][0]-p[2*N-2-i][0],2*p[N-1][1]-p[2*N-2-i][1]]:p[i];
+ return p.map((_,i)=>{let x=0,y=0;w.forEach((v,j)=>{const q=get(i+j-k);x+=q[0]*v/sum;y+=q[1]*v/sum});return[x,y]})};
+const L={};for(const c in G)L[c]=norm(even(G[c]));
+const poses=p=>{const o=[];for(const q of[p,[...p].reverse()])for(const m of[1,-1])for(let k=0;k<4;k++){const c=[1,0,-1,0][k],s=[0,1,0,-1][k];o.push(q.map(([x,y])=>[m*x*c-y*s,m*x*s+y*c]))}return o};
+const rand=s=>()=>{s=s+0x6D2B79F5|0;let q=Math.imul(s^s>>>15,1|s);q=q+Math.imul(q^q>>>7,61|q)^q;return((q^q>>>14)>>>0)/4294967296};
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1]],crs=(a,b)=>a[0]*b[1]-a[1]*b[0],dt=(a,b)=>a[0]*b[0]+a[1]*b[1],len=a=>Math.hypot(a[0],a[1]),mid=(a,b,u=.5)=>[a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u];
+const toSeg=(p,a,b)=>{const d=sub(b,a),u=Math.max(0,Math.min(1,dt(sub(p,a),d)/(dt(d,d)||1)));return len(sub(p,mid(a,b,u)))};
+// Keep only the points that matter most to the shape (Ramer-Douglas-Peucker), as indexes.
+const keep=(p,e,a=0,b=p.length-1)=>{let m=0,k=-1;for(let i=a+1;i<b;i++){const d=toSeg(p[i],p[a],p[b]);if(d>m){m=d;k=i}}return m>e?[...keep(p,e,a,k).slice(0,-1),...keep(p,e,k,b)]:[a,b]};
+// Exaggerate: the blend is stretched over nine dots (3 x 3), its few main points jump to the nearest dot,
+// and each one becomes either a true corner or a full round curve. Nothing in between.
+function bold(p){
+ let a=1e9,b=1e9,c=-1e9,d=-1e9;p=even(p);for(const[x,y]of p){a=Math.min(a,x);b=Math.min(b,y);c=Math.max(c,x);d=Math.max(d,y)}
+ const w=c-a||1,h2=d-b||1,g=[w<.55*h2?1:2,h2<.55*w?1:2],q=p.map(([x,y])=>[(x-a)/w*g[0],(y-b)/h2*g[1]]);
+ const s=even(smooth(q,2)),f=even(smooth(q,1.5)),turn=[0];let e=.25,k=keep(s,e);while(k.length>6&&e<2)k=keep(s,e*=1.15);
+ for(let i=1;i<N-1;i++){const u=sub(f[i],f[i-1]),v=sub(f[i+1],f[i]);turn.push(turn[i-1]+Math.atan2(crs(u,v),dt(u,v)))}
+ const at=i=>turn[Math.max(0,Math.min(turn.length-1,i))],v=[];
+ for(const i of k){const o=[Math.round(s[i][0]),Math.round(s[i][1])],sharp=Math.abs(at(i+4)-at(i-4))/(Math.abs(at(i+14)-at(i-14))+.3)>.62,l=v[v.length-1];
+  if(l&&l.p[0]===o[0]&&l.p[1]===o[1])l.sharp||=sharp;else v.push({p:o,sharp})}
+ for(let i=1;i<v.length-1;){const m=sub(v[i].p,v[i-1].p),n=sub(v[i+1].p,v[i].p);if(Math.abs(Math.atan2(crs(m,n),dt(m,n)))<.5){v.splice(i,1);i=1}else i++}
+ return{v,g}}
+function trace(v){const o=[v[0].p],n=v.length;for(let i=1;i<n-1;i++){const p=v[i].p;if(v[i].sharp){o.push(p);continue}
+  const a=mid(p,v[i-1].p,i>1&&!v[i-1].sharp?.5:.75),b=mid(p,v[i+1].p,i<n-2&&!v[i+1].sharp?.5:.75),c=mid(a,p,.56),d=mid(b,p,.56);
+  for(let j=0;j<20;j++){const t=j/19,s=1-t,w=[s**3,3*s*s*t,3*s*t*t,t**3];o.push([0,1].map(z=>w[0]*a[z]+w[1]*c[z]+w[2]*d[z]+w[3]*b[z]))}}
+ o.push(v[n-1].p);return o}
+// Lower is easier to copy and more like a symbol.
+function fuss(v){const n=v.length;if(n<3)return 9;let s={3:1.3,4:.15,5:0,6:.25}[n]??2;const P=v.map(x=>x.p);
+ for(let i=0;i<n-1;i++)for(let j=i+1;j<n-1;j++){const d=sub(P[i+1],P[i]);if(!crs(d,sub(P[j+1],P[j]))&&!crs(d,sub(P[j],P[i]))){const l=len(d),x=[0,l],y=[dt(sub(P[j],P[i]),d)/l,dt(sub(P[j+1],P[i]),d)/l].sort((a,b)=>a-b);if(Math.min(x[1],y[1])-Math.max(x[0],y[0])>.01)s+=2.5}}
+ P.forEach((x,i)=>{for(let j=0;j<n-1;j++){if(j===i||j===i-1)continue;const m=toSeg(x,P[j],P[j+1]);if(!(m<1e-6&&(!i||i===n-1)))s+=1.2*Math.max(0,.9-m)}});
+ const c=even(trace(v)).filter((_,i)=>i%3===0),side=(o,q,z)=>crs(sub(q,o),sub(z,o));let cuts=0;
+ for(let i=0;i<c.length-1;i++)for(let j=i+2;j<c.length-1;j++)if(side(c[i],c[i+1],c[j])*side(c[i],c[i+1],c[j+1])<0&&side(c[j],c[j+1],c[i])*side(c[j],c[j+1],c[i+1])<0)cuts++;
+ s+=[.45,0,.4,1.2,2,3,4][cuts]??5;
+ for(let i=1;i<n-1;i++){const u=sub(P[i],P[i-1]),w=sub(P[i+1],P[i]);if(Math.abs(Math.atan2(crs(u,w),dt(u,w)))>2.4)s++}
+ const k=v.slice(1,-1).filter(x=>x.sharp).length;if(!k||k===n-2)s+=.35;
+ for(const z of[0,1]){const a=P.map(p=>p[z]);s+=Math.max(0,2-(Math.max(...a)-Math.min(...a)))*1.5}
+ return s}
+// Blend one more letter in: average it with the shape so far, every way round, then keep the boldest simple result.
+function blend(acc,ch,seed){const rnd=rand(seed);let best=1e9,out;
+ for(const w of[.8,1.1,1.5])for(const q of poses(L[ch])){const sum=norm(acc.map((p,i)=>[p[0]+w*q[i][0],p[1]+w*q[i][1]])),b=bold(sum),s=fuss(b.v)+rnd()*.5;
+  if(s<best){best=s;out={acc:sum,pose:q,...b}}}
+ out.look=even(trace(out.v));return out}
+function build(){let key='',prev=null;for(const it of items){key+=it.ch+it.seed+' ';
+ if(it.key!==key){it.key=key;it.b=prev?blend(prev.acc,it.ch,it.seed):{acc:L[it.ch],pose:L[it.ch],look:L[it.ch]}}prev=it.b}return prev}
+const fit=(p,more=[])=>{let a=1e9,b=1e9,c=-1e9,d=-1e9;for(const[x,y]of p){a=Math.min(a,x);b=Math.min(b,y);c=Math.max(c,x);d=Math.max(d,y)}
+ const x=(a+c)/2,y=(b+d)/2,s=Math.min(105,128/Math.max(...p.map(q=>Math.hypot(q[0]-x,q[1]-y))));return[...p,...more].map(q=>[200+(q[0]-x)*s,200+(q[1]-y)*s])};
+const lineD=p=>'M'+(p.length<2?`${p[0].join(' ')}l.01 0`:p.map(q=>q[0].toFixed(1)+' '+q[1].toFixed(1)).join('L'));
+function paint(){
+ ink.innerHTML=(dot==null?'':dots.map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="5" fill="#a99de8"/>`).join(''))+(ghost?`<path d="${lineD(ghost)}"/>`:'')
+ +(line?`<path ${dot==null?'':'opacity=".25"'} d="${lineD(line)}"/>`+(dot==null?'':`<path d="${lineD(line.slice(0,dot+1))}"/>`)+`<circle cx="${line[0][0]}" cy="${line[0][1]}" r="8" fill="#1c184b" stroke="url(#sun)" stroke-width="5"/>`:'')
+ +(dot==null||!line?'':`<circle cx="${line[dot][0]}" cy="${line[dot][1]}" r="9" fill="#fff"/>`)}
+function sync(){const n=items.length;
+ $('hint').style.display=items.length?'none':'';$('undo').disabled=$('clear').disabled=!items.length;$('mix').disabled=n<2;$('show').disabled=!n;
+ for(const b of $('tray').querySelectorAll('button'))b.setAttribute('aria-pressed',items.some(i=>i.ch===b.dataset.ch))}
+const mixp=(f,g,e)=>f.map((p,i)=>[p[0]+(g[i][0]-p[0])*e,p[1]+(g[i][1]-p[1])*e]),ease=u=>u<.5?4*u*u*u:1-(-2*u+2)**3/2;
+function play(ms,frame,then){cancelAnimationFrame(raf);const t0=performance.now(),T=still?1:ms;
+ const step=now=>{const u=Math.min(1,Math.max(0,(now-t0)/T));frame(u);paint();if(u<1)raf=requestAnimationFrame(step);else then?.()};step(t0)}
+// added: the letter just tapped. It flies in, then both lines melt into the shape between them.
+function draw(added){
+ cancelAnimationFrame(raf);ghost=null;dot=null;clearTimeout(raf);const b=build(),to=b&&fit(b.look);sync();
+ if(!to){line=null;return paint()}
+ const from=line;
+ if(!added){if(!from){line=to;return paint()}return play(600,u=>line=mixp(from,to,ease(u)))}
+ const k=$('tray').querySelector(`[data-ch="${added.ch}"]`).getBoundingClientRect(),box=pad.getBoundingClientRect(),z=400/box.width;
+ const tile=added.b.pose.map(([x,y])=>[(k.left+k.width/2-box.left)*z+x*12,(k.top+k.height/2-box.top)*z+y*12]);
+ if(!from)return play(500,u=>line=mixp(tile,to,ease(u)));
+ const land=fit(added.b.pose);
+ play(480,u=>{line=from;ghost=mixp(tile,land,ease(u))},()=>play(850,u=>{const e=ease(Math.max(0,(u-.15)/.85));line=mixp(from,to,e);ghost=u<1?mixp(land,to,e):null}))}
+const seed=()=>Math.random()*2**31|0;
+function tray(){
+ $('tray').innerHTML=left.map(c=>`<button type="button" data-ch="${c}" aria-label="Letter ${c}">${c}</button>`).join('');
+ $('say').textContent=left.length?'Tap the letters in any order.':'No letters left over. Try a longer wish.'}
+$('tray').onclick=e=>{const c=e.target.dataset?.ch;if(!c)return;
+ const i=items.findIndex(t=>t.ch===c);if(i<0){const it={ch:c,seed:seed()};items.push(it);draw(it)}else{items.splice(i,1);draw()}};
+const wait=ms=>new Promise(r=>setTimeout(r,still?Math.min(ms,500):ms));
+$('f').onsubmit=async e=>{e.preventDefault();const me=++run,txt=$('wish').value.normalize('NFD').replace(/[^A-Za-z ]/g,'').toUpperCase().trim();
+ if(!txt){$('wish').focus();return}
+ $('wish').blur();items=[];left=[];draw();
+ $('tray').innerHTML=[...txt].map(c=>`<span>${c}</span>`).join('');const sp=[...$('tray').children],seen=new Set();
+ const drop=async(why,list)=>{$('say').textContent=why;list.forEach(s=>s.classList.add('bad'));await wait(650);if(me!==run)return;list.forEach(s=>s.classList.add('gone'));await wait(850)};
+ await wait(400);if(me!==run)return;
+ await drop('Out go the vowels.',sp.filter(s=>'AEIOU'.includes(s.textContent)));if(me!==run)return;
+ const dup=sp.filter(s=>{const c=s.textContent;if(' AEIOU'.includes(c))return false;if(seen.has(c))return true;seen.add(c);return false});
+ if(dup.length){await drop('Out go the doubles.',dup);if(me!==run)return}
+ left=[...seen];tray();sync()};
+$('undo').onclick=()=>{items.pop();draw()};
+$('clear').onclick=()=>{items=[];draw()};
+$('mix').onclick=()=>{const id=()=>JSON.stringify(build().v),was=id();for(let k=0;k<6;k++){for(const i of items)i.seed=seed();if(id()!==was)break}draw()};
+$('show').onclick=()=>{if(!line)return;draw();cancelAnimationFrame(raf);const b=build(),grid=[];if(b.v)for(let y=0;y<=b.g[1];y++)for(let x=0;x<=b.g[0];x++)grid.push([x,y]);
+ const all=fit(b.look,grid);line=all.slice(0,N);dots=all.slice(N);const go=u=>dot=Math.round(u*(N-1));play(2600,go,()=>{raf=setTimeout(()=>{dot=null;paint()},1200)})};
+let byKey=false;const open=k=>{byKey=k===true;$('big').innerHTML=$('ring').innerHTML.replace('<g ','<g fill="#ffd24d" ');$('why').showModal()};
+$('hit').addEventListener('click',()=>open());$('hit').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open(true)}});
+$('why').addEventListener('close',()=>{if(!byKey)$('hit').blur()});$('ok').onclick=()=>$('why').close();$('why').addEventListener('click',e=>{if(e.target===$('why'))$('why').close()});
+const start=d=>{if(d?.wish)$('wish').value=d.wish;if(Array.isArray(d?.left)&&d.left.length){left=d.left;tray()}
+ if(Array.isArray(d?.items))items=d.items.filter(i=>G[i.ch]);ring();draw()};
+start();
+document.fonts?.load('500 20px Jost').then(ring,()=>{});
+}</script></body></html>
