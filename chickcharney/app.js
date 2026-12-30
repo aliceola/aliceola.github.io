@@ -211,8 +211,8 @@ function panel() {
     const live = words.filter((w) => !w.struck), struck = words.filter((w) => w.struck);
     return `<p class="small">Play any of these (spaces dropped: CONCHYJOE; hyphen tiles optional: SIP-SIP or SIPSIP) for +${series.bonus ?? L.DEFAULT_BAHAMIAN_BONUS} a word. Both of you can add. Nothing gets deleted; it gets struck.</p>
     <form class="form" id="wordf"><input id="wordin" maxlength="60" placeholder="word" autocomplete="off"><input id="meanin" maxlength="140" placeholder="meaning (optional)" autocomplete="off"><button>Add</button></form>
-    <ul>${live.map((w) => `<li class="word"><b>${esc(w.text)}</b> ${w.meaning ? '· ' + esc(w.meaning) : ''}<div class="small">${w.by === 'starter' ? "starter list, Claude's gloss" : 'added by ' + esc(w.byName || '')} · <a href="#" data-strike="${w.key}">strike</a></div></li>`).join('')}
-    ${struck.map((w) => `<li class="word struck"><b>${esc(w.text)}</b> ${w.meaning ? '· ' + esc(w.meaning) : ''}<div class="small">struck by ${esc(w.struck.name)}, ${new Date(w.struck.at).toLocaleDateString()} · <a href="#" data-unstrike="${w.key}">restore</a></div></li>`).join('')}</ul>`;
+    <ul>${live.map((w) => `<li class="word"><b>${esc(w.text)}</b> ${w.meaning ? '· ' + esc(w.meaning) : ''}<div class="small">${w.by === 'starter' ? "starter list, Claude's gloss" : 'added by ' + esc(w.byName || '')} · <a href="#" data-strike="${esc(w.key)}">strike</a></div></li>`).join('')}
+    ${struck.map((w) => `<li class="word struck"><b>${esc(w.text)}</b> ${w.meaning ? '· ' + esc(w.meaning) : ''}<div class="small">struck by ${esc(w.struck.name)}, ${new Date(w.struck.at).toLocaleDateString()} · <a href="#" data-unstrike="${esc(w.key)}">restore</a></div></li>`).join('')}</ul>`;
   }
   if (ui.tab === 'moves') return `<ul>${game.moves.slice().reverse().map((m) => `<li>${moveText(m)}<div class="small">${new Date(m.at).toLocaleString()}</div></li>`).join('') || '<li class="small">No moves yet.</li>'}</ul>`;
   if (ui.tab === 'record') {
